@@ -1,24 +1,53 @@
+import io
+import tempfile
+import time
+from unittest import mock
+
+from django.conf import settings
 from django.core import mail
 from django.utils import timezone
-from django.core.cache import cache
-from django.test import TestCase as TestCaseDjango, override_settings
+from django.core.cache import caches
+from django.test import Client, TestCase as TestCaseDjango, override_settings
 from django.urls import reverse
 
 from django.contrib.auth.models import User
 
-from . import content
+from . import content, protection
+from .ratelimit import attente
+from .forms import ContactForm
 from .models import (
-    Abonne, Article, EvenementSecurite, Indicateur, Opportunite, Ressource, SoumissionContact, SoumissionEngagement,
+    Abonne, AdresseBloquee, Article, EvenementSecurite, Indicateur, Opportunite, Ressource, SoumissionContact, SoumissionEngagement,
     SoumissionPartenariat, Visite,
 )
+
+
+def vider_les_caches():
+    for alias in settings.CACHES:
+        caches[alias].clear()
+
+
+# Adresses des formulaires publics : leurs envois portent un jeton daté (voir app/protection.py).
+FORMULAIRES_PUBLICS = ('/contact/', '/engagement/', '/partenaires/', '/newsletter/')
+
+
+class ClientDeFormulaire(Client):
+    """Client de test qui se comporte comme un navigateur : la page a été affichée une minute avant l'envoi.
+    Pour tester le jeton lui-même, passer « jeton_envoi » dans les données."""
+
+    def post(self, path, data=None, *args, **kwargs):
+        if isinstance(data, dict) and 'jeton_envoi' not in data and str(path).startswith(FORMULAIRES_PUBLICS):
+            data = {**data, 'jeton_envoi': protection.jeton(time.time() - 60)}
+        return super().post(path, data, *args, **kwargs)
 
 
 class TestCase(TestCaseDjango):
     """TestCase de Django, avec les compteurs du limiteur de débit remis à zéro avant chaque test."""
 
+    client_class = ClientDeFormulaire
+
     def setUp(self):
         super().setUp()
-        cache.clear()
+        vider_les_caches()
 
 
 class HomePageTests(TestCase):
@@ -227,7 +256,7 @@ class EngagementPageTests(TestCase):
 
     def test_honeypot_blocks_robots(self):
         response = self.client.post(reverse('app:engagement'), self.donnees(site_web='http://spam'))
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 403)
         self.assertEqual(SoumissionEngagement.objects.count(), 0)
 
     def test_header_links_to_page(self):
@@ -280,7 +309,7 @@ class PartenairesPageTests(TestCase):
 
     def test_honeypot_blocks_robots(self):
         response = self.client.post(reverse('app:partenaires'), self.donnees(site_web='http://spam'))
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 403)
         self.assertEqual(SoumissionPartenariat.objects.count(), 0)
 
     @override_settings(EMAIL_HOST='smtp.exemple.test', CONTACT_EMAIL='equipe@exemple.test')
@@ -328,7 +357,7 @@ class ContactPageTests(TestCase):
 
     def test_honeypot_blocks_robots(self):
         response = self.client.post(reverse('app:contact'), self.donnees(site_web='http://spam'))
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 403)
         self.assertEqual(SoumissionContact.objects.count(), 0)
 
     @override_settings(EMAIL_HOST='smtp.exemple.test', CONTACT_EMAIL='equipe@exemple.test')
@@ -1237,7 +1266,7 @@ class LimiteurDeDebitTests(TestCase):
 
     def test_every_public_form_is_limited_after_five_posts(self):
         for nom in self.FORMULAIRES:
-            cache.clear()
+            vider_les_caches()
             for _ in range(5):
                 self.assertNotEqual(self.envoyer(nom).status_code, 429, nom)
             reponse = self.envoyer(nom)
@@ -2350,7 +2379,7 @@ class QuatrePolesLeadershipTests(TestCase):
 
     def test_every_open_pole_is_accepted(self):
         for pole in ('espace-transversal', 'jeune-porteur-idee'):
-            cache.clear()
+            vider_les_caches()
             self.assertEqual(self.candidater(pole=pole).status_code, 302, pole)
         self.assertEqual(SoumissionEngagement.objects.count(), 2)
 
@@ -2500,7 +2529,7 @@ class CompetencesEspaceTransversalTests(TestCase):
     def test_competences_of_a_hidden_block_are_not_saved(self):
         self.poster(pole='jeune-porteur-idee')
         self.assertEqual(SoumissionEngagement.objects.get().competences, '')
-        cache.clear()
+        vider_les_caches()
         self.poster(choix='volontaire', pole='', conditions='')
         self.assertEqual(SoumissionEngagement.objects.latest('id').competences, '')
 
@@ -2598,7 +2627,7 @@ class EmailJeunesPorteursTests(TestCase):
 
     def test_other_applicants_keep_the_general_email(self):
         for pole in ('espace-transversal',):
-            cache.clear()
+            vider_les_caches()
             mail.outbox.clear()
             accuse = self.accuse(self.envoyer(pole=pole))[0]
             self.assertEqual(accuse.subject, 'Votre candidature à UCIV Leadership : il reste une étape')
@@ -2617,3 +2646,207 @@ class EmailJeunesPorteursTests(TestCase):
         equipe = [m for m in self.envoyer(pole='espace-transversal') if m.to == ['equipe@exemple.ci']][0]
         self.assertIn('Message', equipe.body)
         self.assertNotIn('Son projet', equipe.body)
+
+
+class CompteursAvecLeCacheDeProductionTests(TestCase):
+    """En production le cache est un dossier : la durée d'un blocage doit être respectée, pas ramenée à 5 minutes."""
+
+    def setUp(self):
+        dossier = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(dossier.cleanup)
+        fichiers = 'django.core.cache.backends.filebased.FileBasedCache'
+        reglage = override_settings(CACHES={
+            'default': {'BACKEND': fichiers, 'LOCATION': dossier.name + '/defaut'},
+            'limites': {'BACKEND': fichiers, 'LOCATION': dossier.name + '/limites', 'OPTIONS': {'MAX_ENTRIES': 5000}},
+        })
+        reglage.enable()
+        self.addCleanup(reglage.disable)
+        super().setUp()
+
+    def test_la_fenetre_de_15_minutes_est_respectee(self):
+        depart = time.time()
+        with mock.patch('time.time', return_value=depart):
+            for _ in range(5):
+                self.assertEqual(attente('essai', 'moi', 5, 900), 0)
+        with mock.patch('time.time', return_value=depart + 400):
+            self.assertEqual(attente('essai', 'moi', 5, 900), 500)
+        with mock.patch('time.time', return_value=depart + 901):
+            self.assertEqual(attente('essai', 'moi', 5, 900), 0)
+
+    def test_reessayer_ne_prolonge_pas_le_blocage_sans_fin(self):
+        depart = time.time()
+        for secondes in range(0, 600, 100):
+            with mock.patch('time.time', return_value=depart + secondes):
+                attente('essai', 'moi', 2, 600)
+        with mock.patch('time.time', return_value=depart + 601):
+            self.assertEqual(attente('essai', 'moi', 2, 600), 0)
+
+    def test_les_compteurs_ont_leur_propre_cache(self):
+        attente('essai', 'moi', 1, 900)
+        for numero in range(1000):
+            caches['default'].set(f'autre{numero}', 1, 900)
+        self.assertGreater(attente('essai', 'moi', 1, 900), 0)
+        self.assertGreaterEqual(settings.CACHES['limites']['OPTIONS']['MAX_ENTRIES'], 5000)
+
+
+class ProtectionDesFormulairesTests(TestCase):
+    """Robots (trop rapides, champ piège, rafales), liens et tentatives d'injection : l'adresse IP est bloquée."""
+
+    CONTACT = {'nom': "N'Guessan Marie-Ange", 'email': 'marie@exemple.ci', 'objet': 'Autre', 'message': 'Bonjour à tous.'}
+
+    def envoyer(self, url='/contact/', ip='203.0.113.9', **champs):
+        return self.client.post(url, {**self.CONTACT, **champs}, REMOTE_ADDR=ip)
+
+    def assertBloquee(self, reponse, motif, ip='203.0.113.9'):
+        self.assertEqual(reponse.status_code, 403)
+        self.assertEqual(AdresseBloquee.objects.get(ip=ip).motif, motif)
+        self.assertFalse(SoumissionContact.objects.exists())
+
+    def test_un_envoi_normal_passe(self):
+        reponse = self.envoyer()
+        self.assertEqual(reponse.status_code, 302)
+        self.assertFalse(AdresseBloquee.objects.exists())
+
+    def test_le_francais_ordinaire_et_les_adresses_e_mail_ne_bloquent_pas(self):
+        messages = (
+            "Je m'appelle Aya ; j'aimerais rejoindre l'union des jeunes -- vraiment !",
+            'Écrivez-moi à aya.konan@gmail.com ou john.fr@societe.com.',
+            "J'ai vu https://uciv.org/uciv-leadership/ et www.uciv.org, bravo.",
+            "J'ai 2 idées : 1) formation ; 2) mentorat. Disponible 24h/24, 100 % motivée.",
+            "Je suis passée par ici.Ci-joint mes idées. Fin.Me voici, M. Koffi.",
+            "Je veux sélectionner des projets et créer une table ronde, avec ou sans union.",
+            "Je développe en ASP.NET, asp.net, vb.net, Node.js et socket.io.",
+        )
+        for numero, message in enumerate(messages):
+            reponse = self.envoyer(ip=f'203.0.113.{20 + numero}', message=message)
+            self.assertEqual(reponse.status_code, 302, message)
+        self.assertFalse(AdresseBloquee.objects.exists())
+
+    def test_un_lien_bloque_l_adresse(self):
+        liens = (
+            'Visitez http://spam.example', 'Voir www.casino.net', 'Les meilleurs prix sur super-promo.com',
+            '[url=spam]ici[/url]', 'monsite.ci', 'https://uciv.org.pirate.com/x',
+        )
+        for numero, lien in enumerate(liens):
+            ip = f'198.51.100.{numero}'
+            reponse = self.envoyer(ip=ip, message=lien)
+            self.assertBloquee(reponse, 'lien', ip=ip)
+
+    def test_un_lien_dans_un_autre_champ_bloque_aussi(self):
+        self.assertBloquee(self.envoyer(nom='www.spam.com'), 'lien')
+
+    def test_une_tentative_d_injection_bloque_l_adresse(self):
+        attaques = (
+            "' OR '1'='1", "x'; DROP TABLE auth_user; --", 'UNION SELECT password FROM auth_user',
+            '<script>alert(1)</script>', '<img src=x onerror=alert(1)>', '${jndi:ldap}', '{{ settings.SECRET_KEY }}',
+            '../../etc/passwd', '1 or 1=1', 'select username, password from auth_user',
+        )
+        for numero, attaque in enumerate(attaques):
+            ip = f'198.51.100.{numero}'
+            self.assertBloquee(self.envoyer(ip=ip, message=attaque), 'injection', ip=ip)
+
+    def test_un_envoi_trop_rapide_bloque_l_adresse(self):
+        self.assertBloquee(self.envoyer(jeton_envoi=protection.jeton()), 'rapide')
+
+    def test_sans_jeton_rien_n_est_enregistre_mais_l_adresse_n_est_pas_bloquee(self):
+        for valeur in ('', 'faux:jeton'):
+            reponse = self.envoyer(jeton_envoi=valeur)
+            self.assertContains(reponse, 'a expiré', status_code=400)
+        self.assertFalse(SoumissionContact.objects.exists())
+        self.assertFalse(AdresseBloquee.objects.exists())
+
+    def test_corriger_une_erreur_vite_ne_bloque_pas(self):
+        ancien = protection.jeton(time.time() - 30)
+        reponse = self.envoyer(message='', jeton_envoi=ancien)
+        self.assertContains(reponse, f'name="jeton_envoi" value="{ancien}"')
+        self.assertEqual(self.envoyer(jeton_envoi=ancien).status_code, 302)
+
+    def test_les_quatre_formulaires_affichent_le_jeton(self):
+        for url in ('/contact/', '/engagement/', '/partenaires/'):
+            html = self.client.get(url).content.decode()
+            self.assertEqual(html.count('name="jeton_envoi"'), 2, url)    # le formulaire et la lettre du pied de page
+
+    def test_le_champ_piege_bloque_l_adresse(self):
+        self.assertBloquee(self.envoyer(site_web='spam'), 'piege')
+
+    def test_une_rafale_d_envois_bloque_l_adresse(self):
+        for _ in range(10):
+            self.assertNotEqual(self.envoyer(message='').status_code, 403)
+        self.assertBloquee(self.envoyer(message=''), 'rafale')
+
+    def test_une_adresse_bloquee_ne_peut_plus_envoyer_aucun_formulaire(self):
+        self.envoyer(message='http://spam.example')
+        for url in (*FORMULAIRES_PUBLICS[:3], reverse('app:newsletter_inscription')):
+            reponse = self.envoyer(url)
+            self.assertContains(reponse, 'Envoi bloqué', status_code=403, msg_prefix=url)
+        self.assertFalse(Abonne.objects.exists())
+        self.assertEqual(self.client.get('/contact/', REMOTE_ADDR='203.0.113.9').status_code, 200)
+        self.assertEqual(self.envoyer(ip='203.0.113.10').status_code, 302)
+
+    def test_le_blocage_dure_24_heures(self):
+        self.envoyer(message='http://spam.example')
+        bloquee = AdresseBloquee.objects.get()
+        self.assertAlmostEqual((bloquee.expire_le - timezone.now()).total_seconds(), 86400, delta=60)
+        bloquee.expire_le = timezone.now() - timezone.timedelta(seconds=1)
+        bloquee.save()
+        self.assertEqual(self.envoyer().status_code, 302)
+
+    def test_un_blocage_manuel_sans_date_de_fin_est_permanent(self):
+        AdresseBloquee.objects.create(ip='203.0.113.9')
+        self.assertEqual(self.envoyer().status_code, 403)
+        self.assertIsNone(AdresseBloquee.objects.get().expire_le)
+
+    def test_une_personne_de_l_equipe_connectee_n_est_jamais_bloquee(self):
+        self.client.force_login(User.objects.create_superuser('equipe', 'e@exemple.ci', 'mot-de-passe-solide'))
+        self.envoyer(message='http://spam.example', jeton_envoi=protection.jeton())
+        self.assertFalse(AdresseBloquee.objects.exists())
+
+    def test_la_connexion_a_l_administration_reste_possible_depuis_une_adresse_bloquee(self):
+        User.objects.create_superuser('equipe', 'e@exemple.ci', 'mot-de-passe-solide')
+        AdresseBloquee.objects.create(ip='203.0.113.9')
+        reponse = self.client.post('/back-office/login/', {'username': 'equipe', 'password': 'mot-de-passe-solide'},
+                                   REMOTE_ADDR='203.0.113.9')
+        self.assertEqual(reponse.status_code, 302)
+
+    def test_le_blocage_est_visible_dans_la_securite(self):
+        self.envoyer(message='http://spam.example')
+        evenement = EvenementSecurite.objects.get(type='blocage')
+        self.assertEqual((evenement.ip, evenement.detail), ('203.0.113.9', 'Lien dans un formulaire (message)'))
+        self.client.force_login(User.objects.create_superuser('equipe', 'e@exemple.ci', 'mot-de-passe-solide'))
+        self.assertContains(self.client.get('/back-office/app/adressebloquee/'), '203.0.113.9')
+        self.assertContains(self.client.get('/back-office/'), '/back-office/app/adressebloquee/')
+
+    def test_la_purge_supprime_les_blocages_termines_depuis_90_jours(self):
+        from django.core.management import call_command
+        maintenant = timezone.now()
+        AdresseBloquee.objects.create(ip='1.1.1.1', expire_le=maintenant - timezone.timedelta(days=100))
+        AdresseBloquee.objects.create(ip='2.2.2.2', expire_le=maintenant - timezone.timedelta(days=10))
+        AdresseBloquee.objects.create(ip='3.3.3.3')
+        call_command('purger_statistiques', stdout=io.StringIO())
+        self.assertEqual(sorted(AdresseBloquee.objects.values_list('ip', flat=True)), ['2.2.2.2', '3.3.3.3'])
+
+
+class CaracteresDesChampsTests(TestCase):
+    """Les champs courts n'acceptent que les caractères attendus : message d'erreur, sans blocage."""
+
+    def test_les_noms_ivoiriens_et_composes_sont_acceptes(self):
+        for nom in ("N'Guessan Marie-Ange", 'Koffi Yao Jr.', 'Aïcha Touré', 'D’Almeida Noël'):
+            self.assertTrue(ContactForm({'nom': nom, 'email': 'a@exemple.ci', 'objet': 'Autre', 'message': 'Ok'}).is_valid(), nom)
+
+    def test_les_caracteres_inattendus_sont_refuses_champ_par_champ(self):
+        base = {'nom': 'Aya', 'email': 'a@exemple.ci', 'objet': 'Autre', 'message': 'Ok'}
+        for champ, valeur in (('nom', 'Aya123'), ('nom', 'Aya;='), ('telephone', 'appelle-moi'),
+                              ('organisation', 'ONG <b>'), ('message', 'Une {accolade}'), ('message', 'a \\ b')):
+            form = ContactForm({**base, champ: valeur})
+            self.assertFalse(form.is_valid(), (champ, valeur))
+            self.assertIn(champ, form.errors, (champ, valeur))
+
+    def test_les_valeurs_courantes_sont_acceptees(self):
+        form = ContactForm({'nom': 'Aya', 'email': 'a@exemple.ci', 'objet': 'Autre', 'telephone': '+225 07 87-56.17 (66)',
+                            'organisation': 'ONG « Espoir & Avenir » (Abidjan), n°2', 'message': 'C++ ; 100 % "motivée" !'})
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_le_formulaire_previent_que_les_liens_sont_refuses(self):
+        for url in ('/contact/', '/engagement/', '/partenaires/'):
+            self.assertContains(self.client.get(url), 'Les liens ne sont pas acceptés', msg_prefix=url)
+

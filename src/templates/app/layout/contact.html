@@ -28,6 +28,7 @@
   <div class="conteneur con-corps__grille">
     <form class="con-form" method="post" action="{% url 'app:contact' %}#ecrire" data-reveal novalidate>
       {% csrf_token %}
+      {% jeton_formulaire %}
       <h2 class="con-form__titre">Écrivez-<em>nous.</em></h2>
 
       {% if messages %}
@@ -85,6 +86,7 @@
       <div class="eng-groupe">
         <label class="eng-label" for="id_message">Message</label>
         <textarea class="eng-champ eng-champ--zone" id="id_message" name="message" rows="5" placeholder="Votre message…" required>{{ form.message.value|default:'' }}</textarea>
+        <p class="eng-consigne">{{ consigne_liens }}</p>
         {% for erreur in form.message.errors %}<p class="eng-erreur">{{ erreur }}</p>{% endfor %}
       </div>
 

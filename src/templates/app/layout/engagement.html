@@ -72,6 +72,7 @@
 
     <form class="eng-form" method="post" action="{% url 'app:engagement' %}#formulaire" data-reveal style="--i: 1" novalidate>
       {% csrf_token %}
+      {% jeton_formulaire %}
 
       {% if messages %}
         {% for message in messages %}
@@ -164,6 +165,7 @@
         {% else %}
           {% include "app/includes/_message_engagement.html" with projet=False %}
         {% endif %}
+        <p class="eng-consigne">{{ consigne_liens }}</p>
         {% for erreur in form.message.errors %}<p class="eng-erreur">{{ erreur }}</p>{% endfor %}
       </div>
 

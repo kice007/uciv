@@ -1,7 +1,7 @@
 ﻿# Avancement du projet UCIV
 
 Point de reprise : ce qui est fait, ce qui ne l'est pas, et par où continuer.
-Dernière mise à jour : 23 novembre 2026.
+Dernière mise à jour : 5 décembre 2026.
 
 Documents liés : [PLAN.md](PLAN.md) (ce qu'il faut construire),
 [ARCHITECTURE.md](ARCHITECTURE.md) (structure), [CLAUDE.md](../CLAUDE.md) (règles agents),
@@ -20,13 +20,22 @@ Documents liés : [PLAN.md](PLAN.md) (ce qu'il faut construire),
 | Formulaires | 4 faits : engagement, partenariat, contact, lettre d'information (pied de page) |
 | Responsive mobile (390 px) | **Fait pour les 15 pages**, aligné sur les écrans « … — Mobile » de la maquette ; tablette déduite (720–1099 px) |
 | Dashboard de l'équipe | **Maquette faite et validée** (desktop et mobile, branche `feature/dashboard`) ; implémentation pas commencée |
-| Statistiques et sécurité (back-office) | **Faites, pas encore en ligne** : visites, temps passé, provenances, appareils, attaques vues par le site |
+| Statistiques et sécurité (back-office) | **En ligne** : visites, temps passé, provenances, appareils, attaques vues par le site |
+| Protection des formulaires | **En ligne** : blocage des robots, des liens et des injections |
 | Documentation | Faite (voir ci-dessus) |
 | Mise en ligne | **En ligne sur https://uciv.org** (19 octobre 2026) ; compte administrateur et durcissement du serveur à faire |
 
 ## Ce qui est fait
 
-### UCIV Leadership : deux pôles et deux programmes (23 novembre 2026, pas encore commité)
+### Protection des formulaires et blocage d'adresses IP (5 décembre 2026)
+- **Blocage de l'adresse IP pendant 24 h** (`app/protection.py`) : champ piège rempli, envoi moins de 3 s après l'affichage (2 s pour la lettre d'information), plus de 10 envois en 10 minutes, lien dans un champ, motif d'injection (SQL, HTML, JavaScript, gabarit, chemin de fichier). Les adresses e-mail, uciv.org et les noms de technologies (asp.net, socket.io) ne comptent pas comme des liens.
+- **Portée** : seuls les envois de formulaires sont refusés ; les pages restent lisibles, la connexion à l'administration garde son propre limiteur et l'équipe connectée n'est jamais bloquée.
+- **Back-office** : « Adresses bloquées » (ajouter, lever un blocage ; sans date de fin = permanent) ; chaque blocage apparaît dans Sécurité. La purge supprime les blocages terminés depuis 90 jours.
+- **Champs** : caractères attendus seulement pour le nom, le téléphone, l'organisation ; chevrons, accolades, crochets, barre verticale, barre oblique inverse et accent grave refusés dans les messages. Erreur affichée, sans blocage. Mention « Les liens ne sont pas acceptés » sous les messages.
+- **Défauts du limiteur corrigés** : sur le cache en fichiers de production, un blocage de 10 ou 15 minutes était ramené à 5 minutes, et les compteurs pouvaient être effacés (cache plafonné à 300 entrées). Cache « limites » à part (5 000 entrées).
+- **Texte à valider par UCIV** : paragraphe ajouté à la politique de confidentialité, page « Envoi bloqué ».
+
+### UCIV Leadership : deux pôles et deux programmes (23 novembre 2026)
 Rangement demandé par UCIV : **deux pôles** (Espace transversal, Cercle des leaders) et **deux programmes** (Programme universitaire, Jeunes porteurs d'idée).
 - **Page** : deux sections distinctes. « Deux pôles pour grandir ensemble » (fond vert, cartes crème, ancre `#programmes-du-reseau` conservée pour le bouton du bandeau), puis « Deux programmes pour passer à l'action » (`#programmes`, fond crème, cartes blanches à liseré orange avec étiquette « Programme »). Repères, chapeau, étape 1, message de remerciement, description de Nos programmes et e-mail parlent de « pôles et programmes ». « Pôle universitaire » devient **« Programme universitaire »** partout ; l'Espace transversal est ouvert « sans devoir rejoindre un programme ».
 - **Formulaire** : le champ devient « Je choisis », liste groupée « Pôle » (Espace transversal) et « Programmes » (universitaire, Jeunes porteurs d'idée) ; le Cercle reste absent (cercle fermé). Administration et e-mail à l'équipe : « Pôle ou programme ». Les valeurs enregistrées ne changent pas (`projet-universitaire` etc.) ; migration `0018_poles_et_programmes` (libellés seulement).
@@ -35,7 +44,7 @@ Rangement demandé par UCIV : **deux pôles** (Espace transversal, Cercle des le
 - **E-mail propre aux Jeunes porteurs d'idée (23 novembre 2026, en attente de validation par UCIV avant mise en ligne)** : une candidature à ce programme reçoit `emails/candidature_jeunes_porteurs.html` (frais de formation de 35 000 FCFA en une fois à la réservation, formation d'un mois et 90 jours de suivi, démarrage le 6 février 2027, 15 places, vidéo WhatsApp, paiement par Wave puis capture au comptable, engagement sur l'honneur). Objet : « Votre candidature aux Jeunes porteurs d'idée : il reste une étape ». La notification à l'équipe devient « Nouvelle candidature Jeunes porteurs d'idée » et le message s'y intitule « Son projet ». Les autres candidatures gardent l'e-mail général, sans montant.
 - Tests : `PolesEtProgrammesTests`, `CompetencesEspaceTransversalTests`, `MessageJeunesPorteursTests`, `EmailJeunesPorteursTests` et mises à jour (suite complète : 295 tests).
 
-### UCIV Leadership : quatre pôles (19 novembre 2026, pas encore commité)
+### UCIV Leadership : quatre pôles (19 novembre 2026)
 Source : document de travail « Mise à jour du site — page UCIV Leadership » du 18 novembre 2026 (PDF, non versionné). Décisions d'UCIV : **aucun montant en public**, **Cercle des leaders présenté mais fermé** (absent du formulaire), **vidéo WhatsApp conservée, pas d'entretien collectif ni de statut d'aspirant**, **candidatures ouvertes sans date limite**.
 - **Page** : « Quatre pôles » (Espace transversal, Pôle universitaire, Cercle des leaders, Jeunes porteurs d'idée) avec les textes du document ; les prix, le 30 novembre et la période janvier à juin 2027 disparaissent. « Comment rejoindre » passe à quatre étapes (formulaire, vidéo, adhésion par Wave avec capture au comptable, engagement sur l'honneur) et une note sur l'Espace transversal par défaut et la cotisation avant le 10 du mois. Repères : Candidatures « Ouvertes », quatre pôles, cohorte de 30 à 50 membres. Icône `users` ajoutée, grille à 4 colonnes.
 - **FAQ** : « Comment intégrer le réseau » réécrite, nouvelle question « Comment payer ? », lancement au passé avec « UFHB » corrigé (la FAQ disait « UFH »), thème et format TEDx.
@@ -44,7 +53,7 @@ Source : document de travail « Mise à jour du site — page UCIV Leadership »
 - Tests : `QuatrePolesLeadershipTests` et mises à jour des tests de la page, de la candidature et du GEO.
 - **Encore ouvert** : période du Pôle universitaire (« janvier à juin 2027 » retiré faute de réponse) et choix des universités ; contact du comptable et fiche des droits d'adhésion à fournir par UCIV.
 
-### Statistiques de visites et suivi des attaques (10 novembre 2026, pas encore commité)
+### Statistiques de visites et suivi des attaques (10 novembre 2026)
 - **Mesure d'audience sans cookie ni service tiers** (`app/mesure.py`, middleware placé en premier de `MIDDLEWARE`) : pages vues, visiteurs, provenance (domaine seulement), appareil. Le visiteur est un code anonyme (SHA-256 de l'IP, du navigateur, du jour et de `SECRET_KEY`) qui change chaque jour : l'IP n'est pas conservée. Ne sont pas comptés : robots, équipe connectée, administration, fichiers, personnes avec Do Not Track ou Global Privacy Control. Plafond de 600 pages par visiteur et par jour.
 - **Temps passé** : `main.js` (section 8) envoie le temps visible de l'onglet avec `navigator.sendBeacon` vers `/mesure/duree/` (vue `mesure_duree`, POST seulement, même origine, plafonné à 30 min par page et 120 envois par IP et par 10 min).
 - **Attaques** (`EvenementSecurite`, avec adresse IP, 90 jours) : sondes (WordPress, `.env`, phpMyAdmin… sur des adresses 404), tentatives d'injection (détectées aussi encodées en URL), trop de demandes (429), champs pièges remplis, échecs de connexion à l'administration (l'identifiant saisi n'est jamais enregistré), requêtes refusées 400/403. Au plus 30 événements par IP et par heure.
@@ -411,7 +420,7 @@ Quatre branches empilées, chacune partie de la précédente, fusionnées en une
    de l'équipe, pas de photo), prénom de « Goho Auxane », 4ᵉ partenaire, logos des partenaires, témoignages des
    autres programmes, dates des 2 nouveaux programmes.
 
-0bis. **Mettre en ligne les statistiques** : commiter, pousser et redéployer (applique la migration `0016` et le cron de purge). Ensuite : durcir le serveur (fail2ban, pare-feu `ufw`, SSH par clé seulement après test de connexion par clé depuis un second terminal), et remplacer la clé SMTP Brevo exposée dans une conversation.
+0bis. **Durcir le serveur** (avec l'accord d'UCIV) : fail2ban, pare-feu `ufw`, SSH par clé seulement après test de connexion par clé depuis un second terminal ; remplacer la clé SMTP Brevo exposée dans une conversation.
 
 1. **Créer le compte administrateur** sur le serveur : `ssh -t uciv-vps uciv-manage createsuperuser` (les migrations sont appliquées, les 4 branches fusionnées).
 2. **Implémenter le dashboard de l'équipe** à partir de la maquette validée (nouvelle branche partie de `feature/dashboard`) : connexion, tableau de bord, gestion des articles, opportunités, ressources et chiffres d'impact, messages reçus, abonnés.

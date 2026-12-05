@@ -22,7 +22,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from core.utils import envoyer_accuse_reception, send_customize_email
-from .mesure import code_visiteur, signaler_piege, vie_privee_respectee
+from .mesure import code_visiteur, vie_privee_respectee
+from .protection import proteger
 from .ratelimit import adresse_client, attente
 
 from . import content
@@ -110,13 +111,12 @@ def equipe(request):
     return render(request, 'app/layout/equipe.html', {'eq': content.EQUIPE})
 
 
+@proteger(3)
 @limiter('engagement', 5, 10 * 60)
 def engagement(request):
     """Page « Je veux m'engager » : présentation des 3 façons et formulaire d'engagement."""
     if request.method == 'POST':
         form = EngagementForm(request.POST)
-        if form.has_error('site_web'):
-            signaler_piege(request)
         if form.is_valid():
             donnees = form.cleaned_data
             candidature = donnees['choix'] == 'leadership'
@@ -166,13 +166,12 @@ def engagement(request):
     })
 
 
+@proteger(3)
 @limiter('partenariat', 5, 10 * 60)
 def partenaires(request):
     """Page « Partenaires » : collaborations existantes, formes de partenariat et formulaire."""
     if request.method == 'POST':
         form = PartenariatForm(request.POST)
-        if form.has_error('site_web'):
-            signaler_piege(request)
         if form.is_valid():
             soumission = SoumissionPartenariat.objects.create(
                 **{cle: form.cleaned_data[cle] for cle in
@@ -196,13 +195,12 @@ def partenaires(request):
     return render(request, 'app/layout/partenaires.html', {'par': content.PAGE_PARTENAIRES, 'form': form})
 
 
+@proteger(3)
 @limiter('contact', 5, 10 * 60)
 def contact(request):
     """Page « Contact » : formulaire et coordonnées officielles."""
     if request.method == 'POST':
         form = ContactForm(request.POST)
-        if form.has_error('site_web'):
-            signaler_piege(request)
         if form.is_valid():
             soumission = SoumissionContact.objects.create(
                 **{cle: form.cleaned_data[cle] for cle in
@@ -403,6 +401,7 @@ def page_introuvable(request, exception=None):
 
 
 @require_POST
+@proteger(2)
 @limiter('newsletter', 5, 10 * 60)
 def newsletter_inscription(request):
     """Formulaire « Lettre d'information » du pied de page.
@@ -418,12 +417,7 @@ def newsletter_inscription(request):
 
     form = NewsletterForm(request.POST)
     if not form.is_valid():
-        if form.has_error('site_web'):
-            signaler_piege(request)
-            # Robot : on fait comme si tout s'était bien passé, sans rien enregistrer.
-            request.session['newsletter'] = {'etat': 'reussie'}
-        else:
-            request.session['newsletter'] = {'etat': 'invalide', 'email': request.POST.get('email', '')[:254]}
+        request.session['newsletter'] = {'etat': 'invalide', 'email': request.POST.get('email', '')[:254]}
         return redirect(retour)
 
     email = form.cleaned_data['email'].strip().lower()

@@ -1666,6 +1666,10 @@ LEGAL = {
                 {'p': "Pour protéger le site, les tentatives d'attaque (adresses inexistantes testées par des robots, "
                       "envois répétés, formulaires remplis par des robots, échecs de connexion à l'administration) sont "
                       "enregistrées avec l'adresse IP de leur auteur, pendant 90 jours au plus."},
+                {'p': "Une adresse IP dont les envois ressemblent à ceux d'un robot (formulaire rempli trop vite, envois "
+                      "répétés) ou contiennent un lien ou du code ne peut plus envoyer de formulaire pendant 24 heures. Le "
+                      "blocage est conservé 90 jours après sa fin. Si vous êtes bloqué à tort, écrivez-nous à "
+                      "organisationuciv@gmail.com."},
             ]},
             {'titre': 'Cookies', 'blocs': [
                 {'p': "Le site n'utilise aucun cookie publicitaire ni outil de mesure d'audience tiers. "
@@ -1784,4 +1788,20 @@ PAGE_429 = {
     'texte': "Plusieurs formulaires ont été envoyés depuis votre connexion en peu de temps. Par sécurité, "
              "patientez {duree} avant de réessayer. Si vous êtes une personne et non un robot, merci de votre compréhension !",
     'note': 'une petite pause ?', 'icone': 'clock',
+}
+
+# --- Envois refusés (protection des formulaires, voir app/protection.py) -----------------------------------------------
+CONSIGNE_LIENS = 'Les liens ne sont pas acceptés dans ce formulaire.'
+
+PAGE_BLOQUEE = {
+    'surtitre': 'Erreur 403', 'titre': 'Envoi bloqué', 'suite': 'par sécurité.',
+    'texte': "Les envois depuis votre connexion sont suspendus : ils ressemblaient à ceux d'un robot, ou contenaient un lien "
+             "ou du code, qui ne sont pas acceptés. Si vous êtes une personne, écrivez-nous à organisationuciv@gmail.com.",
+    'note': 'halte, robot !', 'icone': 'shield-check',
+}
+
+PAGE_FORMULAIRE_EXPIRE = {
+    'surtitre': 'Envoi non abouti', 'titre': 'La page', 'suite': 'a expiré.',
+    'texte': "Votre message n'a pas été envoyé. Revenez à la page précédente, actualisez-la, puis envoyez de nouveau.",
+    'note': 'on recommence ?', 'icone': 'clock',
 }

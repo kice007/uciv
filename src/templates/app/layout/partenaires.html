@@ -91,6 +91,7 @@
 
     <form class="eng-form" method="post" action="{% url 'app:partenaires' %}#proposer" data-reveal style="--i: 1" novalidate>
       {% csrf_token %}
+      {% jeton_formulaire %}
 
       {% if messages %}
         {% for message in messages %}
@@ -142,6 +143,7 @@
       <div class="eng-groupe">
         <label class="eng-label" for="id_message">Présentation et idée de collaboration</label>
         <textarea class="eng-champ eng-champ--zone" id="id_message" name="message" rows="5" placeholder="Présentez votre organisation et votre idée…" required>{{ form.message.value|default:'' }}</textarea>
+        <p class="eng-consigne">{{ consigne_liens }}</p>
         {% for erreur in form.message.errors %}<p class="eng-erreur">{{ erreur }}</p>{% endfor %}
       </div>
 

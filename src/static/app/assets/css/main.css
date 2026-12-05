@@ -1761,6 +1761,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .eng-form__bas p { max-width: 496px; color: var(--texte); font-size: 13.5px; line-height: 1.5; }
 .eng-form__bas a { text-decoration: underline; }
 .eng-erreur { color: #b3261e; font-size: 13.5px; font-weight: 600; }
+.eng-consigne { color: var(--texte); font-size: 13.5px; }
 .eng-alerte { padding: 14px 18px; border-radius: 16px; background: var(--vert-profond); color: var(--blanc); font-weight: 600; line-height: 1.5; }
 .eng-alerte--error { background: #b3261e; }
 .eng-piege { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

@@ -3,14 +3,14 @@
     python manage.py purger_statistiques [--visites 395] [--evenements 90]
 
 Visites : 395 jours (13 mois) ; événements de sécurité, qui contiennent des adresses IP : 90 jours. Ces durées figurent dans la
-politique de confidentialité (app/content.py).
+politique de confidentialité (app/content.py). Les blocages terminés suivent la durée des événements.
 """
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from app.models import EvenementSecurite, Visite
+from app.models import AdresseBloquee, EvenementSecurite, Visite
 
 
 class Command(BaseCommand):
@@ -24,4 +24,7 @@ class Command(BaseCommand):
         maintenant = timezone.now()
         visites = Visite.objects.filter(date__lt=maintenant - timedelta(days=options['visites'])).delete()[0]
         evenements = EvenementSecurite.objects.filter(date__lt=maintenant - timedelta(days=options['evenements'])).delete()[0]
-        self.stdout.write(f"Visites supprimees : {visites} | evenements de securite supprimes : {evenements}")
+        # Un blocage terminé garde son adresse IP aussi longtemps qu'un événement de sécurité (les permanents restent).
+        blocages = AdresseBloquee.objects.filter(expire_le__lt=maintenant - timedelta(days=options['evenements'])).delete()[0]
+        self.stdout.write(f"Visites supprimees : {visites} | evenements de securite supprimes : {evenements} "
+                          f"| blocages termines supprimes : {blocages}")

@@ -160,11 +160,19 @@ LOGGING = {
 
 # Cache : mémoire locale en développement ; en production, un dossier partagé entre les processus Gunicorn
 # (le limiteur de débit de app/ratelimit.py y compte les envois de formulaires).
+# Le cache « limites » est réservé aux compteurs, et assez grand pour qu'ils ne soient pas effacés : au-delà de MAX_ENTRIES
+# (300 par défaut), Django supprime des entrées au hasard, ce qui débloquerait un attaquant.
+_compteurs = {'MAX_ENTRIES': 5000}
 if DEBUG:
-    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+              'limites': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'limites',
+                          'OPTIONS': _compteurs}}
 else:
-    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
-                          'LOCATION': config('CACHE_DIR', default=str(BASE_DIR / 'cache_cdn'))}}
+    _dossier_cache = config('CACHE_DIR', default=str(BASE_DIR / 'cache_cdn'))
+    _fichiers = 'django.core.cache.backends.filebased.FileBasedCache'
+    CACHES = {'default': {'BACKEND': _fichiers, 'LOCATION': _dossier_cache},
+              'limites': {'BACKEND': _fichiers, 'LOCATION': os.path.join(_dossier_cache, 'limites'),
+                          'OPTIONS': _compteurs}}
 
 # Email
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'

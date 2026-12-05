@@ -60,6 +60,7 @@
         {% else %}
           <form class="lettre__form{% if newsletter.etat == 'invalide' %} lettre__form--erreur{% endif %}" action="{% url 'app:newsletter_inscription' %}" method="post">
             {% csrf_token %}
+            {% jeton_formulaire %}
             <input type="hidden" name="suivant" value="{{ request.get_full_path }}">
             <label class="visuellement-masque" for="lettre-email">Votre adresse e-mail</label>
             <input id="lettre-email" type="email" name="email" placeholder="Votre adresse e-mail" autocomplete="email" required{% if newsletter.etat == 'invalide' %} value="{{ newsletter.email }}" aria-invalid="true" aria-describedby="lettre-erreur"{% endif %}>

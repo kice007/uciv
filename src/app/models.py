@@ -320,6 +320,7 @@ class EvenementSecurite(models.Model):
         ('piege', 'Robot piégé dans un formulaire'),
         ('connexion', "Échec de connexion à l'administration"),
         ('refus', 'Requête refusée (400 / 403)'),
+        ('blocage', 'Adresse bloquée'),
     ]
 
     date = models.DateTimeField('date', default=timezone.now, db_index=True)
@@ -335,3 +336,30 @@ class EvenementSecurite(models.Model):
 
     def __str__(self):
         return f'{self.get_type_display()} depuis {self.ip}'
+
+
+class AdresseBloquee(models.Model):
+    """Adresse IP dont les envois de formulaires sont refusés (voir app/protection.py)."""
+
+    MOTIFS = [
+        ('lien', 'Lien dans un formulaire'),
+        ('injection', "Tentative d'injection"),
+        ('piege', 'Robot piégé dans un formulaire'),
+        ('rapide', 'Formulaire envoyé trop vite'),
+        ('rafale', "Trop d'envois en peu de temps"),
+        ('manuel', "Ajoutée par l'équipe"),
+    ]
+
+    ip = models.GenericIPAddressField('adresse IP', unique=True)
+    motif = models.CharField(max_length=12, choices=MOTIFS, default='manuel')
+    date = models.DateTimeField('bloquée le', auto_now=True)
+    expire_le = models.DateTimeField("bloquée jusqu'au", null=True, blank=True,
+                                     help_text='Laisser vide pour un blocage permanent.')
+
+    class Meta:
+        verbose_name = 'adresse bloquée'
+        verbose_name_plural = 'adresses bloquées'
+        ordering = ['-date']
+
+    def __str__(self):
+        return self.ip

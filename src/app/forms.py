@@ -1,4 +1,30 @@
+import re
+import unicodedata
+
 from django import forms
+
+# Caractères attendus dans les champs courts. Les apostrophes et les accents sont indispensables (N'Guessan, Aïcha).
+NOM = re.compile(r"(?:[^\W\d_]|[ '’.\-])+")
+ORGANISATION = re.compile(r"(?:[^\W_]|[ '’.\-&(),/«»\"+:°#!?])+")
+TELEPHONE = re.compile(r'[0-9 +.\-()/]+')
+INTERDITS_TEXTE = re.compile(r'[<>{}\[\]`|\\]')
+
+
+def _caracteres(motif, message):
+    def verifier(valeur):
+        if valeur and not motif.fullmatch(unicodedata.normalize('NFC', valeur)):
+            raise forms.ValidationError(message)
+    return verifier
+
+
+valider_nom = _caracteres(NOM, "Lettres, espaces, apostrophes, points et traits d'union uniquement.")
+valider_organisation = _caracteres(ORGANISATION, 'Ce champ contient des caractères non autorisés.')
+valider_telephone = _caracteres(TELEPHONE, 'Chiffres, espaces et + - . ( ) / uniquement.')
+
+
+def valider_texte(valeur):
+    if INTERDITS_TEXTE.search(valeur or ''):
+        raise forms.ValidationError('Les caractères < > { } [ ] ` | \\ ne sont pas acceptés.')
 
 CHOIX = [
     ('volontaire', 'Devenir volontaire'),
@@ -22,16 +48,18 @@ POLES = [choix for _, choix_groupe in POLE_GROUPES for choix in choix_groupe]
 
 
 class EngagementForm(forms.Form):
-    nom = forms.CharField(label='Nom et prénom', max_length=120)
+    nom = forms.CharField(label='Nom et prénom', max_length=120, validators=[valider_nom])
     email = forms.EmailField(label='Adresse e-mail', max_length=254)
-    telephone = forms.CharField(label='Téléphone (WhatsApp)', max_length=30, required=False)
+    telephone = forms.CharField(label='Téléphone (WhatsApp)', max_length=30, required=False,
+                                validators=[valider_telephone])
     choix = forms.ChoiceField(label='Je souhaite', choices=CHOIX, widget=forms.RadioSelect)
     pole = forms.ChoiceField(
         label='Je choisis', required=False,
         choices=[('', 'Choisis ton pôle ou ton programme')] + POLES,
     )
     groupes_pole = POLE_GROUPES      # pour la liste groupée du gabarit
-    structure = forms.CharField(label='Mon université ou ma structure', max_length=160, required=False)
+    structure = forms.CharField(label='Mon université ou ma structure', max_length=160, required=False,
+                                validators=[valider_organisation])
     conditions = forms.BooleanField(
         label="Je comprends que les conditions d'adhésion et de cotisation de mon pôle ou programme me seront envoyées après la validation de ma candidature.",
         required=False,
@@ -40,9 +68,9 @@ class EngagementForm(forms.Form):
         label='Mes domaines de compétences', required=False,
         choices=[(c, c) for c in COMPETENCES], widget=forms.CheckboxSelectMultiple,
     )
-    competence_autre = forms.CharField(label='Ta compétence', max_length=120, required=False)
+    competence_autre = forms.CharField(label='Ta compétence', max_length=120, required=False, validators=[valider_texte])
     message = forms.CharField(label="Ce que tu as envie d'apporter", required=False,
-                              max_length=2000, widget=forms.Textarea)
+                              max_length=2000, widget=forms.Textarea, validators=[valider_texte])
     # Champ piège : invisible pour les personnes, rempli par les robots.
     site_web = forms.CharField(required=False)
 
@@ -93,15 +121,15 @@ TYPES_COLLABORATION = [
 
 
 class PartenariatForm(forms.Form):
-    nom = forms.CharField(label='Nom et prénom', max_length=120)
-    organisation = forms.CharField(label='Organisation', max_length=160)
+    nom = forms.CharField(label='Nom et prénom', max_length=120, validators=[valider_nom])
+    organisation = forms.CharField(label='Organisation', max_length=160, validators=[valider_organisation])
     email = forms.EmailField(label='Adresse e-mail', max_length=254)
-    telephone = forms.CharField(label='Téléphone', max_length=30, required=False)
+    telephone = forms.CharField(label='Téléphone', max_length=30, required=False, validators=[valider_telephone])
     type_collaboration = forms.ChoiceField(
         label='Type de collaboration envisagée', choices=[(t, t) for t in TYPES_COLLABORATION],
     )
     message = forms.CharField(label='Présentation et idée de collaboration', max_length=3000,
-                              widget=forms.Textarea)
+                              widget=forms.Textarea, validators=[valider_texte])
     # Champ piège : invisible pour les personnes, rempli par les robots.
     site_web = forms.CharField(required=False)
 
@@ -118,12 +146,12 @@ OBJETS = [
 
 
 class ContactForm(forms.Form):
-    nom = forms.CharField(label='Nom et prénom', max_length=120)
+    nom = forms.CharField(label='Nom et prénom', max_length=120, validators=[valider_nom])
     email = forms.EmailField(label='Adresse e-mail', max_length=254)
-    telephone = forms.CharField(label='Téléphone', max_length=30, required=False)
-    organisation = forms.CharField(label='Organisation', max_length=160, required=False)
+    telephone = forms.CharField(label='Téléphone', max_length=30, required=False, validators=[valider_telephone])
+    organisation = forms.CharField(label='Organisation', max_length=160, required=False, validators=[valider_organisation])
     objet = forms.ChoiceField(label='Objet', choices=[(o, o) for o in OBJETS])
-    message = forms.CharField(label='Message', max_length=3000, widget=forms.Textarea)
+    message = forms.CharField(label='Message', max_length=3000, widget=forms.Textarea, validators=[valider_texte])
     # Champ piège : invisible pour les personnes, rempli par les robots.
     site_web = forms.CharField(required=False)
 

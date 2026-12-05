@@ -33,6 +33,7 @@ sans dépendance tierce : `requirements.txt` ne contient que Django.
     │   ├── admin.py              # administration Django
     │   ├── validators.py         # contrôle des fichiers téléversés (extensions, 10 Mo)
     │   ├── ratelimit.py          # limiteur de débit des formulaires et de la connexion (429)
+    │   ├── protection.py         # blocage des adresses IP : robots (piège, envoi trop rapide, rafale), liens, injections (modèle AdresseBloquee)
     │   ├── mesure.py             # mesure d'audience sans cookie (middleware, premier de MIDDLEWARE) et suivi des attaques (sondes, injections, 429, pièges, échecs de connexion)
     │   ├── statistiques.py       # calculs des pages Statistiques et Sécurité de l'administration
     │   ├── management/commands/  # tester_email, purger_statistiques (cron quotidien : visites 395 j, événements de sécurité 90 j)

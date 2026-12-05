@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.utils.timesince import timesince
 
 from ..models import (
-    Abonne, Article, EvenementSecurite, Indicateur, Opportunite, Ressource, SoumissionContact, SoumissionEngagement,
+    Abonne, AdresseBloquee, Article, EvenementSecurite, Indicateur, Opportunite, Ressource, SoumissionContact, SoumissionEngagement,
     SoumissionPartenariat, Visite,
 )
 
@@ -56,6 +56,7 @@ def menu_lateral(context):
             entree('Abonnés', 'abonne', Abonne),
             entree('Statistiques', 'impact', Visite),
             entree('Sécurité', 'technique', EvenementSecurite),
+            entree('Adresses bloquées', 'technique', AdresseBloquee),
         ]),
     ]
     resultat = []

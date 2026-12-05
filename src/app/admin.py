@@ -19,7 +19,7 @@ from django.utils.http import urlencode
 
 from . import statistiques
 from .models import (
-    Abonne, Article, EvenementSecurite, Indicateur, Opportunite, Ressource, SoumissionContact,
+    Abonne, AdresseBloquee, Article, EvenementSecurite, Indicateur, Opportunite, Ressource, SoumissionContact,
     SoumissionEngagement, SoumissionPartenariat, Visite,
 )
 from .ratelimit import limiter_connexion
@@ -599,3 +599,13 @@ class EvenementSecuriteAdmin(VueStatistiquesAdmin):
 
     def donnees(self, jours):
         return statistiques.statistiques_securite(jours)
+
+
+@admin.register(AdresseBloquee)
+class AdresseBloqueeAdmin(admin.ModelAdmin):
+    """Adresses dont les envois de formulaires sont refusés. Supprimer une ligne lève le blocage."""
+
+    list_display = ('ip', 'motif', 'date', 'expire_le')
+    list_filter = ('motif',)
+    search_fields = ('ip',)
+    fields = ('ip', 'motif', 'expire_le')

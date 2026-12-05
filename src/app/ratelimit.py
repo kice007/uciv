@@ -2,8 +2,10 @@
 Limiteur de débit des formulaires : au-delà d'un nombre d'envois par adresse IP et par fenêtre de temps, la requête
 reçoit une réponse 429 (« Trop de demandes ») avec l'en-tête `Retry-After`.
 
-Les compteurs vivent dans le cache de Django. En production, le cache est un dossier partagé entre les processus Gunicorn
-(voir `CACHES` dans core/settings.py) : un compteur en mémoire locale laisserait chaque processus compter à part.
+Les compteurs vivent dans le cache « limites » de Django (voir `CACHES` dans core/settings.py). En production, c'est un dossier
+partagé entre les processus Gunicorn : un compteur en mémoire locale laisserait chaque processus compter à part.
+Chaque compteur garde la fin de sa fenêtre avec sa valeur : `cache.incr()` n'est pas utilisé, car sur un cache en fichiers
+il ramène la durée de vie à 5 minutes, quelle que soit la fenêtre voulue.
 Seuls les envois (POST) sont comptés ; l'affichage des pages n'est jamais limité.
 """
 import hashlib
@@ -13,7 +15,7 @@ import time
 from functools import wraps
 
 from django.conf import settings
-from django.core.cache import cache
+from django.core.cache import caches
 from django.shortcuts import render
 
 from . import content
@@ -33,21 +35,17 @@ def _cle(portee, identifiant):
 
 
 def attente(portee, identifiant, maximum, fenetre):
-    """Compte un envoi. Renvoie 0 s'il est accepté, sinon le nombre de secondes à attendre avant de réessayer."""
+    """Compte un envoi. Renvoie 0 s'il est accepté, sinon le nombre de secondes à attendre avant de réessayer.
+    La fenêtre s'ouvre au premier envoi : réessayer pendant un blocage ne la prolonge pas."""
+    cache = caches['limites']
     cle = _cle(portee, identifiant)
     maintenant = time.time()
-    cache.add(cle + ':debut', maintenant, fenetre)
-    cache.add(cle, 0, fenetre)
-    try:
-        n = cache.incr(cle)
-    except ValueError:      # compteur expiré entre-temps
-        cache.set(cle, 1, fenetre)
-        cache.set(cle + ':debut', maintenant, fenetre)
-        n = 1
-    if n <= maximum:
-        return 0
-    debut = cache.get(cle + ':debut', maintenant)
-    return max(1, math.ceil(fenetre - (maintenant - debut)))
+    n, echeance = cache.get(cle) or (0, 0)
+    if echeance <= maintenant:
+        n, echeance = 0, maintenant + fenetre
+    restant = max(1, math.ceil(echeance - maintenant))
+    cache.set(cle, (n + 1, echeance), restant)
+    return 0 if n + 1 <= maximum else restant
 
 
 def _duree(secondes):

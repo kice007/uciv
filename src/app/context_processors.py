@@ -12,6 +12,7 @@ from . import content
 def site(request):
     return {
         'annonce': content.ANNONCE,
+        'consigne_liens': content.CONSIGNE_LIENS,
         'navigation': content.NAVIGATION,
         'pied_colonnes': content.PIED_COLONNES,
         'coordonnees': content.COORDONNEES,

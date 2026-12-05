@@ -4,7 +4,19 @@ from django import template
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
+from .. import protection
+
 register = template.Library()
+
+
+@register.simple_tag(takes_context=True)
+def jeton_formulaire(context):
+    """Champ caché des formulaires publics : l'heure d'affichage, signée (voir app/protection.py). Après une erreur de saisie,
+    le jeton d'origine est conservé : corriger vite un champ ne doit pas passer pour un robot."""
+    requete = context.get('request')
+    ancien = requete.POST.get('jeton_envoi', '') if requete is not None and requete.method == 'POST' else ''
+    valeur = ancien if protection.age_du_jeton(ancien) is not None else protection.jeton()
+    return format_html('<input type="hidden" name="jeton_envoi" value="{}">', valeur)
 
 
 @register.filter
